@@ -1,0 +1,21 @@
+[Unit]
+Description=Future Web AI api
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=fwai
+WorkingDirectory=/opt/future-web-ai/apps/api
+EnvironmentFile=/opt/future-web-ai/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node --enable-source-maps dist/index.js
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

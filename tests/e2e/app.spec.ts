@@ -138,7 +138,7 @@ test('a rule drawn on the canvas answers a customer', async ({ browser }) => {
     await expect(p.getByText('This number is ready')).toBeVisible()
   }
   await p.goto('/app/automation')
-  await button(p, 'New rule').click()
+  await button(p, 'New rule').first().click()
   await dialog(p).getByRole('button', { name: 'New rule' }).click()
   await expect(p.getByText('Add a trigger to start')).toBeVisible()
   const add = (name: string) => p.locator('aside').last().getByRole('button', { name, exact: true }).click()

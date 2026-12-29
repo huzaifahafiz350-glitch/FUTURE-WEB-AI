@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+.git
+backups
+test-results
+packages/database/src/generated

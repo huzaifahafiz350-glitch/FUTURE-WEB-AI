@@ -1,0 +1,33 @@
+# API, WhatsApp worker and HTTPS on one server. The database is outside (Supabase).
+# docker compose --env-file .env -f deployment/docker/compose.yml up -d --build
+name: future-web-ai
+x-service: &service
+  env_file: ../../.env
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: 10m, max-file: '5' } }
+  security_opt: ['no-new-privileges:true']
+services:
+  migrate:
+    build: { context: ../.., dockerfile: deployment/docker/Dockerfile, target: migrate }
+    env_file: ../../.env
+    restart: 'no'
+  api:
+    <<: *service
+    build: { context: ../.., dockerfile: deployment/docker/Dockerfile, target: api }
+    environment: { NODE_ENV: production, PORT: '4000', TRUST_PROXY: '1' }
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  worker:
+    <<: *service
+    build: { context: ../.., dockerfile: deployment/docker/Dockerfile, target: worker }
+    environment: { NODE_ENV: production, WORKER_HEALTH_PORT: '4100' }
+    # Time to hand its numbers over before it stops.
+    stop_grace_period: 30s
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ['80:80', '443:443']
+    environment: { API_DOMAIN: '${API_DOMAIN:?Set API_DOMAIN in .env, for example api.example.com}' }
+    volumes: ['../caddy/Caddyfile:/etc/caddy/Caddyfile:ro', 'caddy_data:/data']
+    depends_on: [api]
+volumes: { caddy_data: {} }

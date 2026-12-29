@@ -1,0 +1,8 @@
+# Cloudflare Pages. Unknown paths get index.html by default, which is what the app needs.
+name = "future-web-ai"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "./dist"
+
+[vars]
+# Address of the Node API, for example https://api.example.com. The secret is set with: wrangler pages secret put EDGE_PROXY_SECRET
+API_ORIGIN = ""
