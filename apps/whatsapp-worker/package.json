@@ -1,0 +1,8 @@
+{
+  "name": "@fwai/whatsapp-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "tsx watch src/index.ts", "build": "node ../../deployment/scripts/build-node.mjs apps/whatsapp-worker src/index.ts", "start": "node dist/index.js" },
+  "dependencies": { "@fwai/config": "*", "@fwai/core": "*", "@fwai/database": "*", "@fwai/shared": "*", "baileys": "^7.3.1" }
+}

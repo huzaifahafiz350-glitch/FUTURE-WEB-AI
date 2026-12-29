@@ -1,0 +1,10 @@
+{
+  "name": "@fwai/ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.tsx",
+  "types": "src/index.tsx",
+  "exports": { ".": "./src/index.tsx", "./theme.css": "./src/theme.css" },
+  "dependencies": { "lucide-react": "^1.96.0", "react": "^19.3.1" }
+}

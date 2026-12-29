@@ -1,0 +1,870 @@
+// Column and table names are snake_case in PostgreSQL. Every tenant table has organization_id,
+// and Row Level Security on it is defined in the "rls" migration.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum OrgStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum RoleScope {
+  PLATFORM
+  ORGANIZATION
+}
+
+enum WaProvider {
+  BAILEYS
+  CLOUD_API
+  MOCK
+}
+
+enum WaStatus {
+  DISCONNECTED
+  CONNECTING
+  QR
+  CONNECTED
+  RECONNECTING
+  LOGGED_OUT
+  ERROR
+}
+
+enum WaDesired {
+  CONNECTED
+  DISCONNECTED
+  LOGGED_OUT
+}
+
+enum ConversationStatus {
+  OPEN
+  PENDING
+  RESOLVED
+}
+
+enum Direction {
+  IN
+  OUT
+}
+
+enum MessageSource {
+  CUSTOMER
+  AI
+  FAQ
+  AUTOMATION
+  SYSTEM
+  HUMAN
+}
+
+enum MessageStatus {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELED
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  FAILED
+}
+
+enum DeliveryStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum TicketStatus {
+  OPEN
+  PENDING
+  RESOLVED
+  CLOSED
+}
+
+// ---- Identity ----
+model User {
+  id                  String               @id @db.Uuid
+  email               String               @unique
+  status              UserStatus           @default(PENDING)
+  emailVerifiedAt     DateTime?            @map("email_verified_at") @db.Timestamptz(3)
+  platformRoleId      String?              @map("platform_role_id") @db.Uuid
+  platformRole        Role?                @relation(fields: [platformRoleId], references: [id], onDelete: SetNull)
+  lastLoginAt         DateTime?            @map("last_login_at") @db.Timestamptz(3)
+  deletionRequestedAt DateTime?            @map("deletion_requested_at") @db.Timestamptz(3)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  profile             Profile?
+  sessions            Session[]
+  memberships         OrganizationMember[]
+  notifications       Notification[]
+
+  @@index([status, createdAt])
+  @@map("users")
+}
+
+model Profile {
+  userId    String   @id @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName  String   @map("full_name")
+  phone     String?
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("profiles")
+}
+
+/// Used by the local auth provider only (development and tests).
+model LocalCredential {
+  userId       String @id @map("user_id") @db.Uuid
+  passwordHash String @map("password_hash")
+
+  @@map("local_credentials")
+}
+
+model AuthToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  type      String
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("auth_tokens")
+}
+
+model Session {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique @map("token_hash")
+  remember   Boolean   @default(false)
+  ip         String?
+  userAgent  String?   @map("user_agent")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("user_sessions")
+}
+
+// ---- Organizations and access ----
+model Organization {
+  id               String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name             String
+  slug             String               @unique
+  industry         String?
+  status           OrgStatus            @default(ACTIVE)
+  suspendedReason  String?              @map("suspended_reason")
+  createdById      String               @map("created_by_id") @db.Uuid
+  customLimits     Json                 @default("{}") @map("custom_limits")
+  knowledgeVersion Int                  @default(1) @map("knowledge_version")
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  members          OrganizationMember[]
+  subscriptions    Subscription[]
+  whatsappAccounts WhatsappAccount[]
+  whiteLabel       WhiteLabelSettings?
+  payments         Payment[]
+  tickets          SupportTicket[]
+
+  @@index([createdAt])
+  @@map("organizations")
+}
+
+model Role {
+  id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  scope          RoleScope
+  organizationId String?              @map("organization_id") @db.Uuid
+  key            String
+  name           String
+  description    String               @default("")
+  /// Locked roles (owner, super_admin) always hold every permission.
+  locked         Boolean              @default(false)
+  permissions    RolePermission[]
+  members        OrganizationMember[]
+  users          User[]
+
+  @@unique([organizationId, key])
+  @@map("roles")
+}
+
+model Permission {
+  key         String           @id
+  scope       RoleScope
+  groupName   String           @map("group_name")
+  description String
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId        String     @map("role_id") @db.Uuid
+  permissionKey String     @map("permission_key")
+  role          Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission    Permission @relation(fields: [permissionKey], references: [key], onDelete: Cascade)
+
+  @@id([roleId, permissionKey])
+  @@map("role_permissions")
+}
+
+model OrganizationMember {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String       @map("user_id") @db.Uuid
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId         String       @map("role_id") @db.Uuid
+  role           Role         @relation(fields: [roleId], references: [id])
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("organization_members")
+}
+
+model Invitation {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  email          String
+  roleId         String    @map("role_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash")
+  invitedById    String    @map("invited_by_id") @db.Uuid
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  acceptedAt     DateTime? @map("accepted_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([organizationId, email])
+  @@map("invitations")
+}
+
+// ---- WhatsApp ----
+model WhatsappAccount {
+  id                 String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId     String            @map("organization_id") @db.Uuid
+  organization       Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  label              String
+  provider           WaProvider
+  phoneNumber        String?           @map("phone_number")
+  displayName        String?           @map("display_name")
+  status             WaStatus          @default(DISCONNECTED)
+  desired            WaDesired         @default(DISCONNECTED)
+  qr                 String?
+  qrExpiresAt        DateTime?         @map("qr_expires_at") @db.Timestamptz(3)
+  lastConnectedAt    DateTime?         @map("last_connected_at") @db.Timestamptz(3)
+  lastDisconnectedAt DateTime?         @map("last_disconnected_at") @db.Timestamptz(3)
+  lastHeartbeatAt    DateTime?         @map("last_heartbeat_at") @db.Timestamptz(3)
+  lastError          String?           @map("last_error")
+  reconnectAttempts  Int               @default(0) @map("reconnect_attempts")
+  workerId           String?           @map("worker_id")
+  leaseExpiresAt     DateTime?         @map("lease_expires_at") @db.Timestamptz(3)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  sessions           WhatsappSession[]
+  conversations      Conversation[]
+
+  @@index([organizationId])
+  @@index([desired, leaseExpiresAt])
+  @@map("whatsapp_accounts")
+}
+
+/// AES-256-GCM encrypted Baileys credentials and keys, one row per key. Not readable by the tenant role.
+model WhatsappSession {
+  accountId      String          @map("account_id") @db.Uuid
+  account        WhatsappAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  organizationId String          @map("organization_id") @db.Uuid
+  dataKey        String          @map("data_key")
+  ciphertext     Bytes
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@id([accountId, dataKey])
+  @@map("whatsapp_sessions")
+}
+
+model Contact {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  waId           String         @map("wa_id")
+  phone          String?
+  name           String?
+  pushName       String?        @map("push_name")
+  email          String?
+  notes          String?
+  language       String?
+  tags           String[]       @default([])
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  conversations  Conversation[]
+
+  @@unique([organizationId, waId])
+  @@index([organizationId, createdAt])
+  @@map("contacts")
+}
+
+model Conversation {
+  id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId     String             @map("organization_id") @db.Uuid
+  accountId          String             @map("account_id") @db.Uuid
+  account            WhatsappAccount    @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  contactId          String             @map("contact_id") @db.Uuid
+  contact            Contact            @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  /// Address that replies go to. Can differ from the contact's phone (WhatsApp LID).
+  replyTo            String             @map("reply_to")
+  status             ConversationStatus @default(OPEN)
+  aiPaused           Boolean            @default(false) @map("ai_paused")
+  handoverAt         DateTime?          @map("handover_at") @db.Timestamptz(3)
+  handoverReason     String?            @map("handover_reason")
+  assignedToId       String?            @map("assigned_to_id") @db.Uuid
+  tags               String[]           @default([])
+  unreadCount        Int                @default(0) @map("unread_count")
+  lastMessageAt      DateTime           @default(now()) @map("last_message_at") @db.Timestamptz(3)
+  lastMessagePreview String             @default("") @map("last_message_preview")
+  lastIncomingAt     DateTime?          @map("last_incoming_at") @db.Timestamptz(3)
+  awaySentAt         DateTime?          @map("away_sent_at") @db.Timestamptz(3)
+  resolvedAt         DateTime?          @map("resolved_at") @db.Timestamptz(3)
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  messages           Message[]
+  notes              ConversationNote[]
+
+  @@unique([accountId, contactId])
+  @@index([organizationId, lastMessageAt])
+  @@index([organizationId, status])
+  @@map("conversations")
+}
+
+model ConversationNote {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  conversationId String       @map("conversation_id") @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  authorId       String       @map("author_id") @db.Uuid
+  body           String
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([conversationId])
+  @@map("conversation_notes")
+}
+
+model Message {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  accountId      String        @map("account_id") @db.Uuid
+  conversationId String        @map("conversation_id") @db.Uuid
+  conversation   Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  externalId     String        @map("external_id")
+  direction      Direction
+  source         MessageSource
+  type           String        @default("text")
+  body           String
+  status         MessageStatus
+  sentById       String?       @map("sent_by_id") @db.Uuid
+  error          String?
+  /// For replies: milliseconds since the customer message that it answers.
+  responseMs     Int?          @map("response_ms")
+  claimedAt      DateTime?     @map("claimed_at") @db.Timestamptz(3)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([accountId, externalId])
+  @@index([conversationId, createdAt])
+  @@index([organizationId, createdAt])
+  @@index([status, createdAt])
+  @@map("messages")
+}
+
+// ---- AI, knowledge and automation ----
+model AiSettings {
+  organizationId      String   @id @map("organization_id") @db.Uuid
+  enabled             Boolean  @default(true)
+  assistantName       String   @default("Assistant") @map("assistant_name")
+  businessName        String   @default("") @map("business_name")
+  businessDescription String   @default("") @map("business_description")
+  language            String   @default("auto")
+  tone                String   @default("friendly")
+  replyLength         String   @default("short") @map("reply_length")
+  systemInstructions  String   @default("") @map("system_instructions")
+  greetingMessage     String   @default("") @map("greeting_message")
+  fallbackMessage     String   @default("") @map("fallback_message")
+  handoverMessage     String   @default("") @map("handover_message")
+  awayMessage         String   @default("") @map("away_message")
+  outsideHours        String   @default("CONTINUE") @map("outside_hours")
+  pauseOnHumanReply   Boolean  @default(true) @map("pause_on_human_reply")
+  timeZone            String   @default("Asia/Dhaka") @map("time_zone")
+  workingHours        Json     @map("working_hours")
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("ai_settings")
+}
+
+model KnowledgeEntry {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  category       String
+  title          String
+  content        String
+  enabled        Boolean            @default(true)
+  version        Int                @default(1)
+  updatedById    String?            @map("updated_by_id") @db.Uuid
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  versions       KnowledgeVersion[]
+
+  @@index([organizationId, category])
+  @@map("knowledge_entries")
+}
+
+model KnowledgeVersion {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  entryId        String         @map("entry_id") @db.Uuid
+  entry          KnowledgeEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  version        Int
+  category       String
+  title          String
+  content        String
+  editedById     String?        @map("edited_by_id") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([entryId, version])
+  @@map("knowledge_versions")
+}
+
+model FaqEntry {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  question       String
+  answer         String
+  keywords       String[] @default([])
+  category       String   @default("General")
+  enabled        Boolean  @default(true)
+  hitCount       Int      @default(0) @map("hit_count")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([organizationId, enabled])
+  @@map("faq_entries")
+}
+
+model AiUsageLog {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  conversationId String?  @map("conversation_id") @db.Uuid
+  model          String
+  /// answered, handover, cached, quota, timeout, error
+  outcome        String
+  inputTokens    Int      @default(0) @map("input_tokens")
+  outputTokens   Int      @default(0) @map("output_tokens")
+  latencyMs      Int      @default(0) @map("latency_ms")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([organizationId, createdAt])
+  @@index([createdAt])
+  @@map("ai_usage_logs")
+}
+
+model AiResponseCache {
+  organizationId String   @map("organization_id") @db.Uuid
+  cacheKey       String   @map("cache_key")
+  answer         String
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@id([organizationId, cacheKey])
+  @@index([expiresAt])
+  @@map("ai_response_cache")
+}
+
+model AutomationRule {
+  id             String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String                @map("organization_id") @db.Uuid
+  name           String
+  enabled        Boolean               @default(false)
+  priority       Int                   @default(100)
+  graph          Json
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  executions     AutomationExecution[]
+
+  @@index([organizationId, enabled, priority])
+  @@map("automation_rules")
+}
+
+model AutomationExecution {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  ruleId         String         @map("rule_id") @db.Uuid
+  rule           AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  conversationId String?        @map("conversation_id") @db.Uuid
+  messageId      String?        @map("message_id") @db.Uuid
+  path           String[]       @default([])
+  handled        Boolean        @default(false)
+  error          String?
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([organizationId, createdAt])
+  @@index([ruleId, createdAt])
+  @@map("automation_executions")
+}
+
+// ---- Plans, billing and usage ----
+model SubscriptionPlan {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key           String         @unique
+  name          String
+  description   String         @default("")
+  price         Decimal        @db.Decimal(12, 2)
+  currency      String         @default("BDT")
+  billingDays   Int            @default(30) @map("billing_days")
+  limits        Json
+  features      Json
+  active        Boolean        @default(true)
+  public        Boolean        @default(true)
+  sortOrder     Int            @default(0) @map("sort_order")
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  subscriptions Subscription[]
+  payments      Payment[]
+
+  @@map("subscription_plans")
+}
+
+model Subscription {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  planId         String             @map("plan_id") @db.Uuid
+  plan           SubscriptionPlan   @relation(fields: [planId], references: [id])
+  status         SubscriptionStatus @default(ACTIVE)
+  startsAt       DateTime           @default(now()) @map("starts_at") @db.Timestamptz(3)
+  /// Null means that it never expires (Free).
+  expiresAt      DateTime?          @map("expires_at") @db.Timestamptz(3)
+  expiryNoticeAt DateTime?          @map("expiry_notice_at") @db.Timestamptz(3)
+  endedAt        DateTime?          @map("ended_at") @db.Timestamptz(3)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([organizationId, status])
+  @@index([status, expiresAt])
+  @@map("subscriptions")
+}
+
+model Payment {
+  id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId    String           @map("organization_id") @db.Uuid
+  organization      Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId            String?          @map("user_id") @db.Uuid
+  planId            String           @map("plan_id") @db.Uuid
+  plan              SubscriptionPlan @relation(fields: [planId], references: [id])
+  periods           Int              @default(1)
+  amount            Decimal          @db.Decimal(12, 2)
+  currency          String
+  provider          String
+  method            String
+  reference         String?
+  senderNumber      String?          @map("sender_number")
+  note              String?
+  status            PaymentStatus    @default(PENDING)
+  providerInvoiceId String?          @unique @map("provider_invoice_id")
+  reviewedById      String?          @map("reviewed_by_id") @db.Uuid
+  reviewNote        String?          @map("review_note")
+  reviewedAt        DateTime?        @map("reviewed_at") @db.Timestamptz(3)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  invoice           Invoice?
+
+  @@unique([method, reference])
+  @@index([organizationId, createdAt])
+  @@index([status, createdAt])
+  @@map("payments")
+}
+
+model Invoice {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  number         Int      @unique @default(autoincrement())
+  organizationId String   @map("organization_id") @db.Uuid
+  paymentId      String   @unique @map("payment_id") @db.Uuid
+  payment        Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  billedTo       Json     @map("billed_to")
+  description    String
+  amount         Decimal  @db.Decimal(12, 2)
+  currency       String
+  issuedAt       DateTime @default(now()) @map("issued_at") @db.Timestamptz(3)
+
+  @@index([organizationId, issuedAt])
+  @@map("invoices")
+}
+
+model UsageCounter {
+  organizationId String   @map("organization_id") @db.Uuid
+  metric         String
+  periodStart    DateTime @map("period_start") @db.Date
+  value          BigInt   @default(0)
+  notifiedLevel  Int      @default(0) @map("notified_level")
+
+  @@id([organizationId, metric, periodStart])
+  @@map("usage_counters")
+}
+
+// ---- Developer platform ----
+model ApiKey {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String    @map("organization_id") @db.Uuid
+  name            String
+  prefix          String
+  keyHash         String    @unique @map("key_hash")
+  scopes          String[]
+  rateLimitPerMin Int       @default(60) @map("rate_limit_per_min")
+  expiresAt       DateTime? @map("expires_at") @db.Timestamptz(3)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(3)
+  lastUsedAt      DateTime? @map("last_used_at") @db.Timestamptz(3)
+  createdById     String?   @map("created_by_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([organizationId])
+  @@map("api_keys")
+}
+
+model ApiLog {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  apiKeyId       String?  @map("api_key_id") @db.Uuid
+  method         String
+  path           String
+  status         Int
+  durationMs     Int      @map("duration_ms")
+  ip             String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([organizationId, createdAt])
+  @@index([createdAt])
+  @@map("api_logs")
+}
+
+model Webhook {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  url            String
+  description    String            @default("")
+  events         String[]
+  secretCipher   String            @map("secret_cipher")
+  enabled        Boolean           @default(true)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  deliveries     WebhookDelivery[]
+
+  @@index([organizationId])
+  @@map("webhooks")
+}
+
+model WebhookDelivery {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  webhookId      String         @map("webhook_id") @db.Uuid
+  webhook        Webhook        @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  event          String
+  payload        Json
+  status         DeliveryStatus @default(PENDING)
+  attempts       Int            @default(0)
+  nextAttemptAt  DateTime?      @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  responseStatus Int?           @map("response_status")
+  error          String?
+  durationMs     Int?           @map("duration_ms")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([organizationId, createdAt])
+  @@index([status, nextAttemptAt])
+  @@map("webhook_deliveries")
+}
+
+// ---- White label and files ----
+model WhiteLabelSettings {
+  organizationId   String       @id @map("organization_id") @db.Uuid
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workspaceName    String?      @map("workspace_name")
+  primaryColor     String?      @map("primary_color")
+  loginHeadline    String?      @map("login_headline")
+  loginText        String?      @map("login_text")
+  supportEmail     String?      @map("support_email")
+  logoFileId       String?      @map("logo_file_id") @db.Uuid
+  faviconFileId    String?      @map("favicon_file_id") @db.Uuid
+  customDomain     String?      @unique @map("custom_domain")
+  domainToken      String?      @map("domain_token")
+  domainVerifiedAt DateTime?    @map("domain_verified_at") @db.Timestamptz(3)
+  /// Platform switch: staff can turn branding off for one workspace.
+  blocked          Boolean      @default(false)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("white_label_settings")
+}
+
+model File {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  uploadedById   String   @map("uploaded_by_id") @db.Uuid
+  mime           String
+  size           Int
+  isPublic       Boolean  @default(false) @map("is_public")
+  data           Bytes
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([organizationId])
+  @@map("files")
+}
+
+// ---- Support, notifications and operations ----
+model Notification {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type           String
+  title          String
+  body           String
+  link           String?
+  readAt         DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId, organizationId, createdAt])
+  @@map("notifications")
+}
+
+model SupportTicket {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  number         Int             @unique @default(autoincrement())
+  organizationId String          @map("organization_id") @db.Uuid
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdById    String          @map("created_by_id") @db.Uuid
+  subject        String
+  category       String
+  priority       String          @default("NORMAL")
+  status         TicketStatus    @default(OPEN)
+  assignedToId   String?         @map("assigned_to_id") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  messages       TicketMessage[]
+
+  @@index([organizationId, updatedAt])
+  @@index([status, updatedAt])
+  @@map("support_tickets")
+}
+
+model TicketMessage {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  ticketId       String        @map("ticket_id") @db.Uuid
+  ticket         SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId       String        @map("author_id") @db.Uuid
+  authorName     String        @map("author_name")
+  isStaff        Boolean       @default(false) @map("is_staff")
+  body           String
+  fileId         String?       @map("file_id") @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([ticketId, createdAt])
+  @@map("ticket_messages")
+}
+
+/// Time-limited permission, given by the workspace, for platform staff to read its inbox.
+model SupportAccessGrant {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  grantedById    String    @map("granted_by_id") @db.Uuid
+  reason         String    @default("")
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([organizationId, expiresAt])
+  @@map("support_access_grants")
+}
+
+model Announcement {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title     String
+  body      String
+  level     String    @default("INFO")
+  active    Boolean   @default(true)
+  endsAt    DateTime? @map("ends_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("announcements")
+}
+
+/// Append-only audit trail.
+model ActivityLog {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String?  @map("organization_id") @db.Uuid
+  actorId        String?  @map("actor_id") @db.Uuid
+  actorName      String   @map("actor_name")
+  action         String
+  targetType     String?  @map("target_type")
+  targetId       String?  @map("target_id")
+  metadata       Json     @default("{}")
+  ip             String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([organizationId, createdAt])
+  @@index([createdAt])
+  @@map("activity_logs")
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("system_settings")
+}
+
+/// Provider keys entered in the admin panel, encrypted.
+model SystemSecret {
+  key        String   @id
+  ciphertext String
+  hint       String
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("system_secrets")
+}
+
+model SystemError {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String?  @map("organization_id") @db.Uuid
+  source         String
+  message        String
+  detail         String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("system_errors")
+}
+
+model EmailMessage {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  toAddress String   @map("to_address")
+  subject   String
+  body      String
+  status    String
+  error     String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("email_messages")
+}

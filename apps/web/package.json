@@ -1,0 +1,8 @@
+{
+  "name": "@fwai/web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview" },
+  "dependencies": { "@fontsource-variable/anek-bangla": "^6.0.0", "@fontsource-variable/geist": "^6.0.1", "@fwai/shared": "*", "@fwai/ui": "*", "@tanstack/react-query": "^5.109.0", "@xyflow/react": "^13.1.0", "lucide-react": "^1.96.0", "react": "^19.3.1", "react-dom": "^19.3.1", "react-router-dom": "^7.18.8", "recharts": "^3.11.3", "socket.io-client": "^4.8.4" }
+}

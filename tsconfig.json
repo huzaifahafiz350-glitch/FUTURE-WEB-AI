@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "include": ["packages/shared/src", "packages/config/src", "packages/core/src", "packages/database/src", "apps/api/src", "apps/whatsapp-worker/src", "tests", "prisma.config.ts", "vitest.config.ts"],
+  "exclude": ["tests/e2e"]
+}
