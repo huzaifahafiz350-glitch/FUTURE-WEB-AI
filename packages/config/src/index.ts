@@ -1,4 +1,4 @@
-import 'dotenv/config'
+import './dotenv.ts'
 import { z } from 'zod'
 
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true')

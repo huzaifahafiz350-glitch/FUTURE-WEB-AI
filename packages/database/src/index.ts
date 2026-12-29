@@ -1,4 +1,4 @@
-import 'dotenv/config'
+import '@fwai/config/dotenv'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { DEFAULT_ORG_ROLES, DEFAULT_PLANS, DEFAULT_PLATFORM_ROLES, ORG_PERMISSIONS, PLATFORM_PERMISSIONS } from '@fwai/shared'
 import { Prisma, PrismaClient } from './generated/client.ts'

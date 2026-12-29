@@ -55,7 +55,7 @@ auth.post('/verify', byIp(30), async (req, res) => {
   const user = await db.user.findUnique({ where: { id: id.id } })
   if (!user) throw notFound('The account')
   if (user.status === 'SUSPENDED') throw new AppError(403, 'suspended', 'This account is suspended. Please contact support.')
-  await db.user.update({ where: { id: user.id }, data: { status: 'ACTIVE', emailVerifiedAt: new Date() } })
+  await db.user.update({ where: { id: user.id }, data: { status: 'ACTIVE', emailVerifiedAt: new Date(), lastLoginAt: new Date() } })
   await createSession(req, res, user.id, false)
   res.json({ ok: true })
 })

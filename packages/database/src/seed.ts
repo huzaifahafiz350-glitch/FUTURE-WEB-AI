@@ -1,4 +1,3 @@
-import 'dotenv/config'
 import { db, seedReferenceData } from './index.ts'
 
 await seedReferenceData()

@@ -1,0 +1,11 @@
+@import '@fontsource-variable/geist/wght.css';
+@import '@fontsource-variable/anek-bangla/wght.css';
+@import 'tailwindcss';
+@import '@fwai/ui/theme.css';
+@source '../../../packages/ui/src';
+
+/* The rule canvas follows our theme and not the one of the system. */
+:root .react-flow { color-scheme: light; }
+:root[data-theme='dark'] .react-flow { color-scheme: dark; }
+
+@media print { .no-print { display: none !important; } body { background: #fff; } }

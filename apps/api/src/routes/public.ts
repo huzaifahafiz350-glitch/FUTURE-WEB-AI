@@ -22,6 +22,8 @@ open.get('/branding', async (req, res) => {
   const host = String(req.query.host ?? '').toLowerCase().slice(0, 253), slug = String(req.query.workspace ?? '').slice(0, 60)
   const s = await db.whiteLabelSettings.findFirst({ where: slug ? { organization: { slug } } : { customDomain: host || '-', domainVerifiedAt: { not: null } }, include: { organization: { select: { name: true, status: true } } } })
   if (!s || s.blocked || s.organization.status !== 'ACTIVE' || !(await getEntitlements(s.organizationId)).features.whiteLabel) return void res.json({ branding: null })
+  // Nothing set yet: keep the normal look.
+  if (!s.workspaceName && !s.primaryColor && !s.logoFileId && !s.faviconFileId && !s.loginHeadline && !s.loginText && !s.supportEmail) return void res.json({ branding: null })
   const file = (id: string | null) => (id ? `/api/public/files/${id}` : null)
   res.json({ branding: { name: s.workspaceName ?? s.organization.name, primaryColor: s.primaryColor, loginHeadline: s.loginHeadline, loginText: s.loginText, supportEmail: s.supportEmail, logo: file(s.logoFileId), favicon: file(s.faviconFileId) } })
 })

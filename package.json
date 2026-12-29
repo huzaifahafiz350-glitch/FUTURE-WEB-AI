@@ -25,11 +25,12 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "tsx packages/database/src/seed.ts",
-    "db:demo": "tsx packages/database/src/demo.ts",
+    "db:demo": "tsx apps/api/src/cli/demo.ts",
     "admin:create": "tsx apps/api/src/cli/create-admin.ts",
     "keys:generate": "node deployment/scripts/generate-keys.mjs"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.8",

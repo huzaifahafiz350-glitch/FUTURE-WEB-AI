@@ -1,0 +1,42 @@
+/* Design tokens. White paper, black ink, one strong yellow. Yellow marks the one thing to do or look at. */
+:root {
+  color-scheme: light;
+  --paper: #ffffff; --ground: #f6f5f1; --sunken: #efeee8; --ink: #0b0b0a; --soft: #5c5b55; --faint: #85847c; --line: #e3e2da; --line-strong: #cfcdc2;
+  --brand: #ffd60a; --brand-ink: #0b0b0a; --brand-wash: #fff6c7;
+  --good: #0a7a55; --good-wash: #dff5ea; --bad: #c22a2a; --bad-wash: #fde8e6; --warn: #8a5b00; --warn-wash: #fff0cc; --info: #245cb3; --info-wash: #e6effc;
+  --side: #0b0b0a; --side-ink: #f3f2ec; --side-soft: #a3a299; --side-line: #262622;
+  --chart-1: #2f6fd0; --chart-2: #d99a00; --chart-3: #0a9c80;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #171715; --ground: #0e0e0d; --sunken: #20201d; --ink: #f5f4ee; --soft: #aeada4; --faint: #84837b; --line: #2b2b27; --line-strong: #424139;
+  --brand-wash: #332c08;
+  --good: #58cf9f; --good-wash: #10301f; --bad: #ff8a80; --bad-wash: #3b1715; --warn: #f2c14e; --warn-wash: #352806; --info: #8bb6f7; --info-wash: #15263f;
+  --side: #0b0b0a; --side-line: #22221f;
+  --chart-1: #4a8ae6; --chart-2: #c98d08; --chart-3: #12a287;
+}
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent; --color-current: currentColor; --color-white: #fff; --color-black: #000;
+  --color-paper: var(--paper); --color-ground: var(--ground); --color-sunken: var(--sunken); --color-ink: var(--ink); --color-soft: var(--soft); --color-faint: var(--faint); --color-line: var(--line); --color-line-strong: var(--line-strong);
+  --color-brand: var(--brand); --color-brand-ink: var(--brand-ink); --color-brand-wash: var(--brand-wash);
+  --color-good: var(--good); --color-good-wash: var(--good-wash); --color-bad: var(--bad); --color-bad-wash: var(--bad-wash); --color-warn: var(--warn); --color-warn-wash: var(--warn-wash); --color-info: var(--info); --color-info-wash: var(--info-wash);
+  --color-side: var(--side); --color-side-ink: var(--side-ink); --color-side-soft: var(--side-soft); --color-side-line: var(--side-line);
+  --font-sans: 'Geist Variable', 'Anek Bangla Variable', system-ui, sans-serif;
+  --font-display: 'Anek Bangla Variable', 'Geist Variable', system-ui, sans-serif;
+  --animate-rise: rise 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+}
+@layer base {
+  * { border-color: var(--line); }
+  body { background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; font-feature-settings: 'ss01'; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; }
+  button, [role='button'], summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 6px; }
+  .on-dark :focus-visible { outline-color: var(--brand); }
+  ::selection { background: var(--brand); color: var(--brand-ink); }
+  dialog { margin: auto; }
+  dialog::backdrop { background: rgb(11 11 10 / 0.55); }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }
