@@ -1,4 +1,4 @@
-# One file, three images:  docker build -f deployment/docker/Dockerfile --target api|worker|migrate .
+# One file, four images:  docker build -f deployment/docker/Dockerfile --target api|worker|web|migrate .
 # The full image has the openssl that Prisma's migration tool needs. The running services use the small one.
 FROM node:22-bookworm AS source
 WORKDIR /app
@@ -11,7 +11,12 @@ USER node
 CMD ["sh", "-c", "npx prisma migrate deploy && npm run db:seed"]
 
 FROM source AS build
-RUN npm run build -w @fwai/api && npm run build -w @fwai/whatsapp-worker && npm prune --omit=dev --no-audit --no-fund
+RUN npm run build -w @fwai/api && npm run build -w @fwai/whatsapp-worker && npm run build -w @fwai/web && npm prune --omit=dev --no-audit --no-fund
+
+# HTTPS, the website and the way to the API, all on one address.
+FROM caddy:2-alpine AS web
+COPY deployment/caddy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/apps/web/dist /srv
 
 FROM node:22-bookworm-slim AS runtime
 WORKDIR /app

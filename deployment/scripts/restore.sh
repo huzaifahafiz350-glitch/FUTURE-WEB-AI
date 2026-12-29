@@ -3,6 +3,7 @@
 set -euo pipefail
 : "${RESTORE_URL:?Set RESTORE_URL to the empty target database}" "${BACKUP_PASSPHRASE:?Set BACKUP_PASSPHRASE}" "${1:?Give the backup file}"
 export BACKUP_PASSPHRASE
+RESTORE_URL="${RESTORE_URL//&uselibpqcompat=true/}"
 tables=$(psql "$RESTORE_URL" -XAtc "select count(*) from information_schema.tables where table_schema = 'public'")
 if [ "$tables" != 0 ]; then echo "The target has $tables tables. This script never overwrites data: create a new database first." >&2; exit 1; fi
 tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT

@@ -41,6 +41,10 @@ const schema = z.object({
   }
   if (env.NODE_ENV === 'production') {
     if (env.AUTH_PROVIDER === 'local') need('AUTH_PROVIDER', 'the local provider is for development and tests only')
+    for (const key of ['DATABASE_URL', 'DIRECT_URL'] as const) {
+      const url = URL.parse(env[key] ?? '')
+      if (url && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !/^(require|verify-ca|verify-full)$/.test(url.searchParams.get('sslmode') ?? '')) need(key, 'must be encrypted. For Supabase add ?sslmode=require&uselibpqcompat=true')
+    }
     if (env.WEBHOOK_ALLOW_PRIVATE) need('WEBHOOK_ALLOW_PRIVATE', 'must be off in production')
   }
 })

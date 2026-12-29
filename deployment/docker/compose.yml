@@ -1,4 +1,4 @@
-# API, WhatsApp worker and HTTPS on one server. The database is outside (Supabase).
+# Website, API, WhatsApp worker and HTTPS on one server. The database is outside (Supabase).
 # docker compose --env-file .env -f deployment/docker/compose.yml up -d --build
 name: future-web-ai
 x-service: &service
@@ -6,6 +6,7 @@ x-service: &service
   restart: unless-stopped
   logging: { driver: json-file, options: { max-size: 10m, max-file: '5' } }
   security_opt: ['no-new-privileges:true']
+# Supabase's free session pooler allows 15 connections in all. The two pools and the listeners stay below that.
 services:
   migrate:
     build: { context: ../.., dockerfile: deployment/docker/Dockerfile, target: migrate }
@@ -14,20 +15,20 @@ services:
   api:
     <<: *service
     build: { context: ../.., dockerfile: deployment/docker/Dockerfile, target: api }
-    environment: { NODE_ENV: production, PORT: '4000', TRUST_PROXY: '1' }
+    environment: { NODE_ENV: production, PORT: '4000', TRUST_PROXY: '1', DATABASE_POOL: '${API_DATABASE_POOL:-6}' }
     depends_on: { migrate: { condition: service_completed_successfully } }
   worker:
     <<: *service
     build: { context: ../.., dockerfile: deployment/docker/Dockerfile, target: worker }
-    environment: { NODE_ENV: production, WORKER_HEALTH_PORT: '4100' }
+    environment: { NODE_ENV: production, WORKER_HEALTH_PORT: '4100', DATABASE_POOL: '${WORKER_DATABASE_POOL:-5}' }
     # Time to hand its numbers over before it stops.
     stop_grace_period: 30s
     depends_on: { migrate: { condition: service_completed_successfully } }
-  caddy:
-    image: caddy:2-alpine
+  web:
+    build: { context: ../.., dockerfile: deployment/docker/Dockerfile, target: web }
     restart: unless-stopped
     ports: ['80:80', '443:443']
-    environment: { API_DOMAIN: '${API_DOMAIN:?Set API_DOMAIN in .env, for example api.example.com}' }
-    volumes: ['../caddy/Caddyfile:/etc/caddy/Caddyfile:ro', 'caddy_data:/data']
+    environment: { API_DOMAIN: '${API_DOMAIN:?Set API_DOMAIN in .env, for example app.example.com}' }
+    volumes: ['caddy_data:/data']
     depends_on: [api]
 volumes: { caddy_data: {} }

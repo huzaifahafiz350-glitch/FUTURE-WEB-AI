@@ -3,6 +3,8 @@
 set -euo pipefail
 : "${DIRECT_URL:?Set DIRECT_URL}" "${BACKUP_PASSPHRASE:?Set BACKUP_PASSPHRASE}"
 export BACKUP_PASSPHRASE
+# This part of the address is for Node only. The PostgreSQL tools refuse it.
+DIRECT_URL="${DIRECT_URL//&uselibpqcompat=true/}"
 dir="${1:-backups}"; keep="${BACKUP_KEEP_DAYS:-14}"
 umask 077; mkdir -p "$dir"
 file="$dir/fwai-$(date -u +%Y%m%dT%H%M%SZ).dump.enc"
